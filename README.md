@@ -1,64 +1,57 @@
-# Port & Container Management System — Role #2: Ships & Containers
+# Port & Container Management System
 
-A simple Python/Tkinter app for managing ships, containers, assignments, and
-container status. It contains the Role #2 module and the shared core code.
+A Python desktop application for managing port operations in one place: ships,
+containers, warehouse storage, customs inspection and billing, operational
+reports, and delivery/truck exit.
 
-## How to run
+## Why it exists
 
-Install Tkinter if needed:
+Port operations are often tracked across paper forms and disconnected
+spreadsheets. This system replaces that with a single workflow, so staff can see
+the same container status, storage location, customs decision, invoice, and
+delivery record — with access levels that match each user's responsibilities.
+
+## Main features
+
+- **Ships & containers** — register ships, add containers, assign or unassign
+  them, and track status from arrival to delivery.
+- **Storage management** — allocate containers to warehouses and monitor
+  capacity, weight, refrigerated-cargo, and hazardous-cargo rules.
+- **Customs & billing** — inspect containers, record holds or rejections,
+  calculate fees, and issue invoices.
+- **Reports & search** — browse ships and containers, filter records, and
+  export summary reports.
+- **Delivery & truck exit** — create delivery notes and complete the exit
+  workflow.
+- **Role-based access** — admin users manage data; read-only users can view
+  records and run permitted actions.
+
+## Requirements
+
+- Python 3
+- Tkinter
+
+On Debian/Ubuntu, install Tkinter if it is not already available:
 
 ```bash
 sudo apt install python3-tk
 ```
 
-Run as admin:
+## Run
 
 ```bash
 python3 main.py
 ```
 
-Run in read-only mode:
+## Demo accounts
+
+| Username | Password | Access |
+|---|---|---|
+| `manager` | `manager123` | Admin |
+| `officer` | `officer123` | Read-only |
+
+## Run tests
 
 ```bash
-PORT_ROLE=user python3 main.py
+python3 -m unittest discover -s tests
 ```
-
-## Folder structure
-
-```text
-swe-project/
-├── main.py
-├── core/
-│   ├── models.py
-│   ├── exceptions.py
-│   ├── interfaces.py
-│   └── __init__.py
-├── modules/
-│   └── ships_containers/
-│       ├── permissions.py
-│       ├── repository.py
-│       ├── service.py
-│       ├── views.py
-│       └── __init__.py
-├── diagrams/
-│   └── class_diagram_ships_containers.puml
-├── README.md
-└── .gitignore
-```
-
-## Team roles
-
-| Role | Area |
-|---|---|
-| Role #1 | Login & Roles |
-| Role #2 | Ships & Containers |
-| Role #3 | Warehouse & Inventory |
-| Role #4 | Customs & Billing |
-| Role #5 | Database, Search & Reports |
-| Role #6 | Delivery & Testing |
-
-## Shared team rules
-
-- Everyone commits their own work with clear commit messages.
-- Everyone writes documentation for the part they built.
-- Everyone presents and explains their own part in the demo.
