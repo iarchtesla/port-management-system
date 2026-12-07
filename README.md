@@ -43,6 +43,19 @@ sudo apt install python3-tk
 python3 main.py
 ```
 
+## Dark mode
+
+Click **Dark mode** / **Light mode** on the login screen or application header.
+The active theme applies across all open views, tabs, tables, forms, and dialogs
+without resetting current work. The choice is saved for future launches.
+
+- `PORT_THEME=dark` or `PORT_THEME=light` chooses the starting theme for a run.
+- `PORT_THEME` overrides the saved preference until you toggle the theme.
+- `PORT_ROLE=admin` or `PORT_ROLE=user` starts with an explicit role instead of
+  the login screen; `PORT_ROLE=admin python3 main.py` works as before.
+
+Saved preference location: `~/.config/port-management-system/preferences.json`.
+
 ## Demo accounts
 
 | Username | Password | Access |

@@ -3,7 +3,9 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from .overview import ContainerSummary, OverviewService
+from core.theme import ThemeManager, get_theme_manager
+
+from .overview import OverviewService
 
 
 class ReportsView(ttk.Frame):
@@ -11,12 +13,34 @@ class ReportsView(ttk.Frame):
 
     def __init__(self, master: tk.Misc, service: OverviewService) -> None:
         super().__init__(master, padding=12)
+        self.theme: ThemeManager = get_theme_manager()
         self.service = service
         self._search_var = tk.StringVar()
+        self._status_message = tk.StringVar(value="Ready.")
 
+        self._build_header()
         self._build_metrics()
+        self._build_status_bar()
         self._build_tables()
         self.refresh()
+
+    # ------------------------------------------------------------------ #
+    def _build_header(self) -> None:
+        header = ttk.Frame(self, style="App.TFrame")
+        header.pack(fill="x", pady=(0, 10))
+        ttk.Label(
+            header,
+            text="Operational reports",
+            style="SectionTitle.TLabel",
+        ).pack(anchor="w")
+        ttk.Label(
+            header,
+            text=(
+                "A read-only overview of ships, containers, and customs "
+                "billing across all modules."
+            ),
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(2, 0))
 
     # ------------------------------------------------------------------ #
     def _build_metrics(self) -> None:
@@ -36,14 +60,37 @@ class ReportsView(ttk.Frame):
         )
         for index, (key, caption) in enumerate(captions):
             metrics.columnconfigure(index, weight=1, uniform="metric")
-            card = ttk.Frame(metrics, relief="solid", borderwidth=1, padding=10)
-            card.grid(row=0, column=index, sticky="nsew", padx=(0 if index == 0 else 8, 0))
-            ttk.Label(card, text=caption, foreground="#667085").pack(anchor="w")
+            card = ttk.Frame(
+                metrics, style="BorderedCard.TFrame", padding=10
+            )
+            card.grid(
+                row=0,
+                column=index,
+                sticky="nsew",
+                padx=(0 if index == 0 else 8, 0),
+            )
+            ttk.Label(
+                card, text=caption, style="CardMuted.TLabel"
+            ).pack(anchor="w")
             ttk.Label(
                 card,
                 textvariable=self.metric_vars[key],
+                style="Card.TLabel",
                 font=("Segoe UI", 16, "bold"),
             ).pack(anchor="w")
+
+    # ------------------------------------------------------------------ #
+    def _build_status_bar(self) -> None:
+        bar = ttk.Frame(self, style="StatusBar.TFrame")
+        bar.pack(side="bottom", fill="x", pady=(8, 0))
+        self._status_label = ttk.Label(
+            bar,
+            textvariable=self._status_message,
+            style="StatusBar.TLabel",
+            anchor="w",
+            padding=(12, 6),
+        )
+        self._status_label.pack(fill="x")
 
     # ------------------------------------------------------------------ #
     def _build_tables(self) -> None:
@@ -58,7 +105,11 @@ class ReportsView(ttk.Frame):
 
         ship_columns = ("ship_id", "name", "captain", "total", "active", "status")
         self.ship_tree = ttk.Treeview(
-            ship_tab, columns=ship_columns, show="headings", height=8
+            ship_tab,
+            columns=ship_columns,
+            show="headings",
+            height=8,
+            selectmode="browse",
         )
         for column, heading, width in zip(
             ship_columns,
@@ -66,8 +117,14 @@ class ReportsView(ttk.Frame):
             (110, 200, 150, 90, 80, 110),
         ):
             self.ship_tree.heading(column, text=heading)
-            self.ship_tree.column(column, width=width, anchor="w")
+            self.ship_tree.column(column, width=width, minwidth=60, anchor="w")
+        ship_scroll = ttk.Scrollbar(
+            ship_tab, orient="vertical", command=self.ship_tree.yview
+        )
+        self.ship_tree.configure(yscrollcommand=ship_scroll.set)
         self.ship_tree.grid(row=1, column=0, sticky="nsew")
+        ship_scroll.grid(row=1, column=1, sticky="ns")
+        self.theme.register_treeview(self.ship_tree)
 
         # ---- containers -------------------------------------------- #
         container_tab = ttk.Frame(notebook, padding=8)
@@ -76,16 +133,24 @@ class ReportsView(ttk.Frame):
         container_tab.columnconfigure(0, weight=1)
 
         toolbar = ttk.Frame(container_tab)
-        toolbar.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        ttk.Label(toolbar, text="Search").pack(side="left")
+        toolbar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        ttk.Label(toolbar, text="Search", style="Muted.TLabel").pack(side="left")
         search = ttk.Entry(toolbar, textvariable=self._search_var, width=30)
         search.pack(side="left", padx=6)
-        search.bind("<KeyRelease>", lambda _event: self.refresh())
-        ttk.Button(toolbar, text="Clear", command=self._clear_search).pack(side="left")
+        search.bind("<KeyRelease>", lambda _event: self._refresh_containers())
+        search.bind("<Return>", lambda _event: self._refresh_containers())
         ttk.Button(
-            toolbar, text="Export summary CSV", command=self._export_summary
+            toolbar, text="Clear", style="Ghost.TButton", command=self._clear_search
+        ).pack(side="left")
+        ttk.Button(
+            toolbar,
+            text="Export summary CSV",
+            style="Accent.TButton",
+            command=self._export_summary,
         ).pack(side="right", padx=(0, 6))
-        ttk.Button(toolbar, text="Refresh", command=self.refresh).pack(side="right")
+        ttk.Button(
+            toolbar, text="Refresh", style="Ghost.TButton", command=self.refresh
+        ).pack(side="right")
 
         container_columns = (
             "container_id",
@@ -99,6 +164,7 @@ class ReportsView(ttk.Frame):
             columns=container_columns,
             show="headings",
             height=10,
+            selectmode="browse",
         )
         for column, heading, width in zip(
             container_columns,
@@ -106,19 +172,43 @@ class ReportsView(ttk.Frame):
             (130, 130, 170, 130, 150),
         ):
             self.container_tree.heading(column, text=heading)
-            self.container_tree.column(column, width=width, anchor="w")
+            self.container_tree.column(column, width=width, minwidth=60, anchor="w")
+        container_scroll = ttk.Scrollbar(
+            container_tab, orient="vertical", command=self.container_tree.yview
+        )
+        self.container_tree.configure(yscrollcommand=container_scroll.set)
         self.container_tree.grid(row=1, column=0, sticky="nsew")
+        container_scroll.grid(row=1, column=1, sticky="ns")
+        self.theme.register_treeview(self.container_tree)
 
-        # ---- status breakdown --------------------------------------- #
+        # ---- status breakdown -------------------------------------- #
         status_tab = ttk.Frame(notebook, padding=8)
         notebook.add(status_tab, text="Status summary")
-        self.status_text = tk.Text(status_tab, height=14, width=60, state="disabled")
-        self.status_text.pack(fill="both", expand=True)
+        status_tab.rowconfigure(0, weight=1)
+        status_tab.columnconfigure(0, weight=1)
+
+        self.status_text = tk.Text(
+            status_tab,
+            height=14,
+            width=60,
+            state="disabled",
+            wrap="word",
+            font=("Segoe UI", 10),
+            padx=12,
+            pady=10,
+        )
+        status_scroll = ttk.Scrollbar(
+            status_tab, orient="vertical", command=self.status_text.yview
+        )
+        self.status_text.configure(yscrollcommand=status_scroll.set)
+        self.status_text.grid(row=0, column=0, sticky="nsew")
+        status_scroll.grid(row=0, column=1, sticky="ns")
+        self.theme.register_text(self.status_text)
 
     # ------------------------------------------------------------------ #
     def _clear_search(self) -> None:
         self._search_var.set("")
-        self.refresh()
+        self._refresh_containers()
 
     def _export_summary(self) -> None:
         path = filedialog.asksaveasfilename(
@@ -131,9 +221,17 @@ class ReportsView(ttk.Frame):
         try:
             rows = self.service.export_summary_csv(path)
         except OSError as error:
-            messagebox.showerror("Export failed", str(error))
+            self._set_status(str(error), error=True)
+            messagebox.showerror(
+                "Export failed", str(error), parent=self.winfo_toplevel()
+            )
             return
-        messagebox.showinfo("Export", f"{rows} summary rows exported.")
+        self._set_status(f"{rows} summary rows exported.")
+        messagebox.showinfo(
+            "Export",
+            f"{rows} summary rows exported.",
+            parent=self.winfo_toplevel(),
+        )
 
     # ------------------------------------------------------------------ #
     def _clear(self, tree: ttk.Treeview) -> None:
@@ -150,7 +248,7 @@ class ReportsView(ttk.Frame):
         self.metric_vars["overdue"].set(str(len(overview["overdue"])))
 
         self._clear(self.ship_tree)
-        for ship in overview["ships"]:
+        for index, ship in enumerate(overview["ships"]):
             self.ship_tree.insert(
                 "",
                 "end",
@@ -162,14 +260,28 @@ class ReportsView(ttk.Frame):
                     ship.active_containers,
                     ship.status.name.title(),
                 ),
+                tags=("odd",) if index % 2 else (),
             )
 
+        self._refresh_containers(overview["containers"])
+        self._refresh_status_text(overview)
+        self._set_status(
+            f"Overview refreshed: {overview['total_ships']} ship(s), "
+            f"{overview['total_containers']} container(s)."
+        )
+
+    def _refresh_containers(self, summaries=None) -> None:
+        if summaries is None:
+            summaries = self.service.get_overview()["containers"]
         self._clear(self.container_tree)
-        summaries = overview["containers"]
         filtered = OverviewService.search_containers(
             summaries, self._search_var.get()
         )
-        for item in filtered:
+        for index, item in enumerate(filtered):
+            tags = ["odd"] if index % 2 else []
+            status_key = item.status.name.lower()
+            if status_key in self.theme.palette.status_colors:
+                tags.append(status_key)
             self.container_tree.insert(
                 "",
                 "end",
@@ -180,9 +292,14 @@ class ReportsView(ttk.Frame):
                     item.status.name.title(),
                     item.location or "—",
                 ),
+                tags=tuple(tags),
             )
 
-        lines = [f"{name.replace('_', ' ').title()}: {count}" for name, count in overview["status_counts"].items()]
+    def _refresh_status_text(self, overview) -> None:
+        lines = [
+            f"{name.replace('_', ' ').title()}: {count}"
+            for name, count in overview["status_counts"].items()
+        ]
         if overview["overdue"]:
             lines.append("")
             lines.append("Overdue containers: " + ", ".join(overview["overdue"]))
@@ -190,3 +307,10 @@ class ReportsView(ttk.Frame):
         self.status_text.delete("1.0", "end")
         self.status_text.insert("1.0", "\n".join(lines))
         self.status_text.configure(state="disabled")
+
+    # ------------------------------------------------------------------ #
+    def _set_status(self, message: str, error: bool = False) -> None:
+        self._status_message.set(message)
+        self._status_label.configure(
+            style="ErrorStatusBar.TLabel" if error else "StatusBar.TLabel"
+        )

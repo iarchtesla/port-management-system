@@ -42,6 +42,8 @@ class Session:
         self.access: Optional[RolePermissions] = None
         self.customs_db = None
         self.customs_service = None
+        # UI preference: survives sign-out, is reset only with the session.
+        self.theme_mode: str = "light"
 
     @classmethod
     def get(cls) -> "Session":
