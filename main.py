@@ -4,6 +4,8 @@ import os
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from core.theme import ThemeManager, get_theme_manager
+
 # ---------------------------------------------------------------------------
 # Authentication / session
 # ---------------------------------------------------------------------------
@@ -18,17 +20,14 @@ from modules.ships_containers.repository import (
     InMemoryShipRepository,
 )
 from modules.ships_containers.service import ContainerService, ShipService
-from modules.ships_containers.views import ShipsContainersView, configure_styles
+from modules.ships_containers.views import ShipsContainersView
 
 # ---------------------------------------------------------------------------
 # Role #3: Storage Management (integrated from team deliverable)
 # ---------------------------------------------------------------------------
 from modules.storage_management.repository import InMemoryStorageRepository
 from modules.storage_management.service import StorageManagementService
-from modules.storage_management.views import (
-    StorageManagementView,
-    configure_storage_styles,
-)
+from modules.storage_management.views import StorageManagementView
 
 # ---------------------------------------------------------------------------
 # Customs (integrated from team deliverable)
@@ -50,7 +49,7 @@ from modules.database_reports.views import ReportsView
 from modules.delivery_testing.delivery import DeliveryService
 from modules.delivery_testing.views import DeliveryView
 
-
+# Backward-compatible header colour aliases.
 NAVY = "#0b2545"
 HEADER_TEXT = "#c9d6e2"
 
@@ -64,11 +63,12 @@ class PortManagementApp(tk.Tk):
         self.title("Port Management System")
         self.geometry("1280x820")
         self.minsize(1100, 700)
-        configure_styles(self)
-        try:
-            configure_storage_styles(self)
-        except tk.TclError:
-            pass
+
+        self.theme: ThemeManager = get_theme_manager()
+        session = Session.get()
+        initial_mode = self.theme.resolve_initial_mode(session.theme_mode)
+        session.theme_mode = initial_mode
+        self.theme.apply(initial_mode, root=self)
 
         env_role = os.environ.get("PORT_ROLE")
         if env_role:
@@ -176,31 +176,72 @@ class PortManagementApp(tk.Tk):
     # Shell
     # ------------------------------------------------------------------ #
     def _build_shell(self) -> None:
-        header = tk.Frame(self, bg=NAVY)
-        header.pack(fill="x")
-        inner = tk.Frame(header, bg=NAVY)
-        inner.pack(fill="x", padx=22, pady=12)
+        self._active_tab = ""
+        self._context_var = tk.StringVar(value="")
+        self._footer_var = tk.StringVar(value="")
+        self._theme_button_var = tk.StringVar(
+            value=self._theme_button_text()
+        )
 
-        tk.Label(
-            inner,
+        header = ttk.Frame(self, style="Header.TFrame")
+        header.pack(fill="x")
+        inner = ttk.Frame(header, style="Header.TFrame")
+        inner.pack(fill="x", padx=22, pady=(12, 10))
+
+        title_box = ttk.Frame(inner, style="Header.TFrame")
+        title_box.pack(side="left")
+        ttk.Label(
+            title_box,
             text="Port Management System",
-            bg=NAVY,
-            fg="#ffffff",
-            font=("Segoe UI", 18, "bold"),
-        ).pack(side="left")
-        tk.Label(
+            style="HeaderTitle.TLabel",
+        ).pack(anchor="w")
+        ttk.Label(
+            title_box,
+            textvariable=self._context_var,
+            style="HeaderSubtitle.TLabel",
+        ).pack(anchor="w", pady=(2, 0))
+
+        ttk.Button(
             inner,
-            text=(
-                f"{self.user.username}  |  {self.access.role.title()} access"
-            ),
-            bg=NAVY,
-            fg=HEADER_TEXT,
-            font=("Segoe UI", 10),
-        ).pack(side="left", padx=(18, 0))
-        ttk.Button(inner, text="Sign out", command=self._logout).pack(side="right")
+            text="Sign out",
+            style="Header.TButton",
+            command=self._logout,
+        ).pack(side="right")
+        ttk.Button(
+            inner,
+            textvariable=self._theme_button_var,
+            style="HeaderGhost.TButton",
+            command=self._toggle_theme,
+        ).pack(side="right", padx=(0, 8))
+
+        if self.access.is_read_only:
+            banner = ttk.Frame(self, style="Notice.TFrame")
+            banner.pack(fill="x", padx=10, pady=(8, 0))
+            ttk.Label(
+                banner,
+                text=(
+                    "Read-only session. You can view, search, filter, and export, "
+                    "but data-changing controls are disabled."
+                ),
+                style="Notice.TLabel",
+                anchor="w",
+                padding=(12, 8),
+            ).pack(fill="x")
+
+        footer = ttk.Frame(self, style="StatusBar.TFrame")
+        footer.pack(side="bottom", fill="x")
+        self._footer_label = ttk.Label(
+            footer,
+            textvariable=self._footer_var,
+            style="StatusBar.TLabel",
+            anchor="w",
+            padding=(12, 6),
+        )
+        self._footer_label.pack(fill="x")
 
         self.notebook = ttk.Notebook(self)
-        self.notebook.pack(fill="both", expand=True, padx=10, pady=10)
+        self.notebook.pack(fill="both", expand=True, padx=12, pady=(10, 8))
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
         self._add_ships_tab()
         self._add_storage_tab()
@@ -214,10 +255,74 @@ class PortManagementApp(tk.Tk):
             self.notebook.tab(0, text="Ships & Containers (read-only)")
 
         self.notebook.select(0)
+        self.after_idle(self._on_tab_changed)
+
+    def _theme_button_text(self) -> str:
+        return "Light mode" if self.theme.is_dark else "Dark mode"
+
+    def _toggle_theme(self) -> None:
+        palette = self.theme.toggle(root=self, persist=True)
+        Session.get().theme_mode = palette.name
+        self._theme_button_var.set(self._theme_button_text())
+        self._update_footer()
+        self._set_app_status(
+            f"{palette.name.title()} mode enabled across all open views."
+        )
+
+    def _on_tab_changed(self, _event=None) -> None:
+        try:
+            if not self.winfo_exists():
+                return
+            tab_name = ""
+            try:
+                selected = self.notebook.select()
+                if selected:
+                    tab_name = self.notebook.tab(selected, "text")
+            except tk.TclError:
+                pass
+            self._active_tab = tab_name
+
+            role = "Admin" if self.access.is_admin else "Read-only"
+            context = f"{self.user.username}  ·  {role} access"
+            if tab_name:
+                context += f"  ·  {tab_name}"
+            self._context_var.set(context)
+            self._update_footer()
+        except tk.TclError:
+            return
+
+    def _update_footer(self) -> None:
+        try:
+            if not self.winfo_exists():
+                return
+            theme_name = "Dark" if self.theme.is_dark else "Light"
+            access = "Admin" if self.access.is_admin else "Read-only"
+            tab_name = self._active_tab or "No tab selected"
+            self._footer_var.set(
+                f"Theme: {theme_name}   |   Access: {access}   |   View: {tab_name}"
+            )
+            self._footer_label.configure(style="StatusBar.TLabel")
+        except tk.TclError:
+            return
+
+    def _set_app_status(self, message: str, error: bool = False) -> None:
+        self._footer_var.set(message)
+        self._footer_label.configure(
+            style="ErrorStatusBar.TLabel" if error else "SuccessStatusBar.TLabel"
+        )
+
+        def _reset() -> None:
+            try:
+                if self.winfo_exists():
+                    self._update_footer()
+            except tk.TclError:
+                return
+
+        self.after(3500, _reset)
 
     # ------------------------------------------------------------------ #
     def _add_ships_tab(self) -> None:
-        frame = ttk.Frame(self.notebook)
+        frame = ttk.Frame(self.notebook, padding=(8, 8))
         self.notebook.add(frame, text="Ships & Containers")
         view = ShipsContainersView(
             frame,
@@ -228,7 +333,7 @@ class PortManagementApp(tk.Tk):
         view.pack(fill="both", expand=True)
 
     def _add_storage_tab(self) -> None:
-        frame = ttk.Frame(self.notebook)
+        frame = ttk.Frame(self.notebook, padding=(8, 8))
         self.notebook.add(frame, text="Storage Management")
         view = StorageManagementView(
             frame,
@@ -238,7 +343,7 @@ class PortManagementApp(tk.Tk):
         view.pack(fill="both", expand=True)
 
     def _add_customs_tab(self) -> None:
-        frame = ttk.Frame(self.notebook)
+        frame = ttk.Frame(self.notebook, padding=(8, 8))
         self.notebook.add(frame, text="Customs")
         view = CustomsView(
             frame,
@@ -249,13 +354,13 @@ class PortManagementApp(tk.Tk):
         view.pack(fill="both", expand=True)
 
     def _add_reports_tab(self) -> None:
-        frame = ttk.Frame(self.notebook)
+        frame = ttk.Frame(self.notebook, padding=(8, 8))
         self.notebook.add(frame, text="Database Reports")
         view = ReportsView(frame, self.overview_service)
         view.pack(fill="both", expand=True)
 
     def _add_delivery_tab(self) -> None:
-        frame = ttk.Frame(self.notebook)
+        frame = ttk.Frame(self.notebook, padding=(8, 8))
         self.notebook.add(frame, text="Delivery Testing")
         view = DeliveryView(
             frame,

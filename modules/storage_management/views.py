@@ -6,9 +6,11 @@ from tkinter import messagebox, ttk
 from typing import Callable
 
 from core.exceptions import PortManagementError
+from core.theme import ThemeManager, get_theme_manager
 from .models import InventoryRecord, LocationSummary, StorageActivity
 from .service import StorageManagementService
 
+# Backward-compatible colour aliases.  Rendering uses semantic ttk styles.
 BG = "#f3f6fa"
 PANEL = "#ffffff"
 NAVY = "#173a5e"
@@ -20,85 +22,9 @@ RED = "#b42318"
 
 
 def configure_storage_styles(root: tk.Misc) -> None:
-    root.configure(bg=BG)
-    style = ttk.Style(root)
-    try:
-        style.theme_use("clam")
-    except tk.TclError:
-        pass
+    """Backward-compatible wrapper around the central theme manager."""
 
-    style.configure("TFrame", background=BG)
-    style.configure("Panel.TFrame", background=PANEL)
-    style.configure("TLabel", background=BG, foreground=INK, font=("Segoe UI", 10))
-    style.configure(
-        "Panel.TLabel", background=PANEL, foreground=INK, font=("Segoe UI", 10)
-    )
-    style.configure(
-        "Title.TLabel",
-        background=NAVY,
-        foreground="#ffffff",
-        font=("Segoe UI", 21, "bold"),
-    )
-    style.configure(
-        "Subtitle.TLabel",
-        background=NAVY,
-        foreground="#dbe7f2",
-        font=("Segoe UI", 10),
-    )
-    style.configure(
-        "MetricTitle.TLabel",
-        background=PANEL,
-        foreground=MUTED,
-        font=("Segoe UI", 9),
-    )
-    style.configure(
-        "MetricValue.TLabel",
-        background=PANEL,
-        foreground=NAVY,
-        font=("Segoe UI", 19, "bold"),
-    )
-    style.configure("TButton", padding=(11, 7), font=("Segoe UI", 9, "bold"))
-    style.configure(
-        "Accent.TButton",
-        background=TEAL,
-        foreground="#ffffff",
-        borderwidth=0,
-    )
-    style.map(
-        "Accent.TButton",
-        background=[("active", "#066a75"), ("disabled", "#a8c8cc")],
-        foreground=[("disabled", "#ffffff")],
-    )
-    style.configure(
-        "TNotebook", background=BG, borderwidth=0, tabmargins=(0, 3, 0, 0)
-    )
-    style.configure(
-        "TNotebook.Tab",
-        padding=(16, 9),
-        background="#e7edf4",
-        foreground=NAVY,
-        font=("Segoe UI", 9, "bold"),
-    )
-    style.map("TNotebook.Tab", background=[("selected", PANEL)])
-    style.configure(
-        "Treeview",
-        rowheight=29,
-        background=PANEL,
-        fieldbackground=PANEL,
-        foreground=INK,
-        font=("Segoe UI", 9),
-    )
-    style.configure(
-        "Treeview.Heading",
-        background="#eaf0f6",
-        foreground=NAVY,
-        padding=(8, 7),
-        font=("Segoe UI", 9, "bold"),
-    )
-    style.map("Treeview", background=[("selected", "#d8edf0")])
-    style.configure("TCombobox", padding=5, arrowsize=13)
-    style.configure("Status.TLabel", background=BG, foreground=MUTED)
-    style.configure("ErrorStatus.TLabel", background=BG, foreground=RED)
+    get_theme_manager().ensure_styles(root)
 
 
 class StorageManagementView(ttk.Frame):
@@ -109,6 +35,7 @@ class StorageManagementView(ttk.Frame):
         role: str = "admin",
     ) -> None:
         super().__init__(master, padding=0)
+        self.theme: ThemeManager = get_theme_manager()
         self.storage_service = storage_service
         self.role = role
         self.is_admin = role == "admin"
@@ -118,6 +45,8 @@ class StorageManagementView(ttk.Frame):
         self._inventory_filter = tk.StringVar()
 
         self._build_header()
+        if not self.is_admin:
+            self._build_read_only_banner()
         self._build_metrics()
         self._build_notebook()
         self._status_label = ttk.Label(
@@ -129,9 +58,9 @@ class StorageManagementView(ttk.Frame):
         self.refresh_all()
 
     def _build_header(self) -> None:
-        header = tk.Frame(self, bg=NAVY)
+        header = ttk.Frame(self, style="Header.TFrame")
         header.pack(fill="x")
-        inner = tk.Frame(header, bg=NAVY)
+        inner = ttk.Frame(header, style="Header.TFrame")
         inner.pack(fill="x", padx=22, pady=17)
         ttk.Label(
             inner,
@@ -140,9 +69,26 @@ class StorageManagementView(ttk.Frame):
         ).pack(anchor="w")
         ttk.Label(
             inner,
-            text=f"Role #3  |  Warehouse allocation and inventory  |  {self.role.title()} access",
+            text=(
+                "Warehouse allocation and inventory"
+                f"  |  {self.role.title()} access"
+            ),
             style="Subtitle.TLabel",
         ).pack(anchor="w", pady=(3, 0))
+
+    def _build_read_only_banner(self) -> None:
+        banner = ttk.Frame(self, style="Notice.TFrame")
+        banner.pack(fill="x", padx=18, pady=(10, 0))
+        ttk.Label(
+            banner,
+            text=(
+                "Read-only mode. Allocation, moves, releases, and new locations "
+                "are disabled for your role."
+            ),
+            style="Notice.TLabel",
+            anchor="w",
+            padding=(12, 8),
+        ).pack(fill="x")
 
     def _build_metrics(self) -> None:
         cards = ttk.Frame(self)
@@ -225,8 +171,7 @@ class StorageManagementView(ttk.Frame):
         ttk.Label(
             allocation_panel,
             text="Only docked or already warehoused containers without a ship assignment are listed.",
-            style="Panel.TLabel",
-            foreground=MUTED,
+            style="PanelMuted.TLabel",
             wraplength=300,
         ).pack(anchor="w", pady=(5, 12))
 
@@ -259,8 +204,7 @@ class StorageManagementView(ttk.Frame):
         ttk.Label(
             allocation_panel,
             text="Capacity, weight, refrigerated cargo, and hazardous cargo rules are checked before saving.",
-            style="Panel.TLabel",
-            foreground=MUTED,
+            style="PanelMuted.TLabel",
             wraplength=300,
         ).pack(anchor="w", pady=(14, 0))
         self._apply_role_controls()
@@ -273,10 +217,13 @@ class StorageManagementView(ttk.Frame):
         ttk.Label(toolbar, text="Warehouse inventory", font=("Segoe UI", 13, "bold")).pack(
             side="left"
         )
-        ttk.Label(toolbar, text="Search", foreground=MUTED).pack(side="left", padx=(20, 6))
+        ttk.Label(toolbar, text="Search", style="Muted.TLabel").pack(
+            side="left", padx=(20, 6)
+        )
         search = ttk.Entry(toolbar, textvariable=self._inventory_filter, width=30)
         search.pack(side="left")
         search.bind("<KeyRelease>", lambda _event: self._refresh_inventory())
+        search.bind("<Return>", lambda _event: self._refresh_inventory())
         ttk.Button(toolbar, text="Clear", command=self._clear_inventory_filter).pack(
             side="left", padx=(5, 0)
         )
@@ -292,7 +239,7 @@ class StorageManagementView(ttk.Frame):
 
         actions = ttk.Frame(self._inventory_tab)
         actions.grid(row=2, column=0, sticky="ew", pady=(9, 0))
-        ttk.Label(actions, text="Move selected container to", foreground=MUTED).pack(
+        ttk.Label(actions, text="Move selected container to", style="Muted.TLabel").pack(
             side="left"
         )
         self._move_location_var = tk.StringVar()
@@ -332,8 +279,8 @@ class StorageManagementView(ttk.Frame):
             widths=(160, 105, 135, 115, 115, 120),
         )
 
-    @staticmethod
     def _tree(
+        self,
         parent: ttk.Frame,
         columns: tuple[str, ...],
         headings: tuple[str, ...],
@@ -347,6 +294,7 @@ class StorageManagementView(ttk.Frame):
         tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         tree.pack(side="left", fill="both", expand=True)
+        self.theme.register_treeview(tree)
         return tree
 
     def _apply_role_controls(self) -> None:
@@ -394,7 +342,7 @@ class StorageManagementView(ttk.Frame):
 
     def _refresh_locations(self, locations: list[LocationSummary]) -> None:
         self._clear_tree(self._location_tree)
-        for summary in locations:
+        for index, summary in enumerate(locations):
             location = summary.location
             refrigeration = "Refrigerated" if location.refrigerated else "Standard"
             self._location_tree.insert(
@@ -408,6 +356,7 @@ class StorageManagementView(ttk.Frame):
                     f"{summary.total_weight_kg:,.0f}/{location.max_weight_kg:,.0f} kg",
                     refrigeration,
                 ),
+                tags=("odd",) if index % 2 else (),
             )
 
     def _refresh_inventory(self, records: list[InventoryRecord] | None = None) -> None:
@@ -421,6 +370,7 @@ class StorageManagementView(ttk.Frame):
                 return
         self._clear_tree(self._inventory_tree)
         query = self._inventory_filter.get().strip().casefold()
+        row_index = 0
         for record in records:
             container = record.container
             values = (
@@ -434,12 +384,17 @@ class StorageManagementView(ttk.Frame):
             if query and not any(query in str(value).casefold() for value in values):
                 continue
             self._inventory_tree.insert(
-                "", "end", iid=container.container_id, values=values
+                "",
+                "end",
+                iid=container.container_id,
+                values=values,
+                tags=("odd",) if row_index % 2 else (),
             )
+            row_index += 1
 
     def _refresh_activities(self, activities: list[StorageActivity]) -> None:
         self._clear_tree(self._activity_tree)
-        for activity in activities:
+        for index, activity in enumerate(activities):
             self._activity_tree.insert(
                 "",
                 "end",
@@ -452,6 +407,7 @@ class StorageManagementView(ttk.Frame):
                     activity.to_location_id or "—",
                     activity.actor,
                 ),
+                tags=("odd",) if index % 2 else (),
             )
 
     def _refresh_combos(self, locations: list[LocationSummary]) -> None:
@@ -572,19 +528,22 @@ class StorageLocationDialog(tk.Toplevel):
         on_saved: Callable[[], None],
     ) -> None:
         super().__init__(parent)
+        self.theme = get_theme_manager()
+        self.theme.register_toplevel(self)
         self.storage_service = storage_service
         self.on_saved = on_saved
         self.title("Add storage location")
-        self.configure(bg=BG)
         self.resizable(False, False)
         self.transient(parent.winfo_toplevel())
         self.grab_set()
 
-        body = ttk.Frame(self, padding=19)
+        body = ttk.Frame(self, style="BorderedCard.TFrame", padding=19)
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text="New storage location", font=("Segoe UI", 14, "bold")).grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 13)
-        )
+        ttk.Label(
+            body,
+            text="New storage location",
+            style="DialogTitle.TLabel",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 13))
         self._location_id = tk.StringVar()
         self._zone = tk.StringVar()
         self._slots = tk.StringVar(value="4")
@@ -597,14 +556,16 @@ class StorageLocationDialog(tk.Toplevel):
             ("Maximum weight (kg)", self._max_weight),
         )
         for row, (label, variable) in enumerate(fields, start=1):
-            ttk.Label(body, text=label).grid(row=row, column=0, sticky="w", pady=5)
+            ttk.Label(body, text=label, style="Card.TLabel").grid(
+                row=row, column=0, sticky="w", pady=5
+            )
             ttk.Entry(body, textvariable=variable, width=31).grid(
                 row=row, column=1, sticky="ew", pady=5
             )
         ttk.Checkbutton(
             body, text="Refrigerated location (for reefer containers)", variable=self._refrigerated
         ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(8, 12))
-        buttons = ttk.Frame(body)
+        buttons = ttk.Frame(body, style="Card.TFrame")
         buttons.grid(row=6, column=0, columnspan=2, sticky="e")
         ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="right")
         ttk.Button(

@@ -6,10 +6,13 @@ from typing import Callable, Optional
 
 from core.exceptions import PortManagementError
 from core.models import Container, ContainerStatus, ContainerType, Ship, ShipStatus
+from core.theme import ThemeManager, get_theme_manager
 
 from .permissions import RolePermissions
 from .service import ALLOWED_TRANSITIONS, ContainerService, ShipService
 
+# Backward-compatible colour aliases.  Rendering uses semantic ttk styles;
+# these remain available for callers that imported the old constants.
 BG = "#eef2f7"
 SURFACE = "#ffffff"
 NAVY = "#0f2a3d"
@@ -51,149 +54,37 @@ SHIP_STATUS_LABELS = {
 
 
 def configure_styles(root: tk.Tk) -> None:
-    style = ttk.Style(root)
-    if "clam" in style.theme_names():
-        style.theme_use("clam")
+    """Backward-compatible wrapper around the central theme manager."""
 
-    root.configure(bg=BG)
-    style.configure(".", font=("Segoe UI", 10), background=BG, foreground=TEXT)
-    style.configure("App.TFrame", background=BG)
-    style.configure("Toolbar.TFrame", background=BG)
-    style.configure("Card.TFrame", background=SURFACE)
-    style.configure("Header.TFrame", background=NAVY)
-
-    style.configure(
-        "HeaderTitle.TLabel",
-        background=NAVY,
-        foreground="#ffffff",
-        font=("Segoe UI", 20, "bold"),
-    )
-    style.configure(
-        "HeaderSubtitle.TLabel",
-        background=NAVY,
-        foreground="#c9d6e2",
-        font=("Segoe UI", 10),
-    )
-
-    style.configure("TLabel", background=BG, foreground=TEXT)
-    style.configure("Muted.TLabel", background=BG, foreground=MUTED, font=("Segoe UI", 9))
-    style.configure("Card.TLabel", background=SURFACE, foreground=TEXT)
-    style.configure(
-        "CardMuted.TLabel",
-        background=SURFACE,
-        foreground=MUTED,
-        font=("Segoe UI", 9),
-    )
-
-    style.configure(
-        "TButton",
-        padding=(12, 6),
-        font=("Segoe UI", 9, "bold"),
-        background="#e2e8f0",
-        foreground=TEXT,
-        borderwidth=0,
-    )
-    style.map(
-        "TButton",
-        background=[("disabled", "#e2e8f0"), ("active", "#cbd5e1")],
-        foreground=[("disabled", "#94a3b8")],
-    )
-    style.configure("Accent.TButton", background=ACCENT, foreground="#ffffff")
-    style.map(
-        "Accent.TButton",
-        background=[("disabled", "#cbd5e1"), ("active", ACCENT_ACTIVE)],
-        foreground=[("disabled", "#64748b")],
-    )
-    style.configure("Danger.TButton", background=DANGER_BG, foreground=DANGER)
-    style.map(
-        "Danger.TButton",
-        background=[("disabled", "#e2e8f0"), ("active", "#fecaca")],
-        foreground=[("disabled", "#94a3b8")],
-    )
-    style.configure("Ghost.TButton", background=BG, foreground=MUTED)
-    style.map(
-        "Ghost.TButton",
-        background=[("active", "#e2e8f0")],
-        foreground=[("active", TEXT)],
-    )
-
-    style.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0))
-    style.configure(
-        "TNotebook.Tab",
-        padding=(18, 9),
-        font=("Segoe UI", 10, "bold"),
-        background="#dbe4ee",
-        foreground="#475569",
-        borderwidth=0,
-    )
-    style.map(
-        "TNotebook.Tab",
-        background=[("selected", SURFACE), ("active", "#e8eef5")],
-        foreground=[("selected", ACCENT)],
-    )
-
-    style.configure(
-        "Treeview",
-        background=SURFACE,
-        fieldbackground=SURFACE,
-        foreground=TEXT,
-        rowheight=30,
-        borderwidth=0,
-        font=("Segoe UI", 9),
-    )
-    style.configure(
-        "Treeview.Heading",
-        background="#e8eef5",
-        foreground="#334155",
-        font=("Segoe UI", 9, "bold"),
-        padding=(8, 8),
-        relief="flat",
-    )
-    style.map("Treeview.Heading", background=[("active", "#dbe4ee")])
-    style.map(
-        "Treeview",
-        background=[("selected", "#dbeafe")],
-        foreground=[("selected", "#1e3a8a")],
-    )
-
-    style.configure("TEntry", fieldbackground="#ffffff", padding=6)
-    style.configure("TCombobox", fieldbackground="#ffffff", padding=4)
+    get_theme_manager().ensure_styles(root)
 
 
 class BaseDialog(tk.Toplevel):
     def __init__(self, parent: tk.Misc, title: str, heading: str) -> None:
         super().__init__(parent)
+        self.theme: ThemeManager = get_theme_manager()
+        self.theme.register_toplevel(self)
         self.title(title)
-        self.configure(bg=BG)
         self.transient(parent)
         self.grab_set()
         self.resizable(False, False)
         self.result = False
 
-        self._card = tk.Frame(
-            self,
-            bg=SURFACE,
-            highlightbackground=BORDER,
-            highlightthickness=1,
-        )
+        self._card = ttk.Frame(self, style="BorderedCard.TFrame", padding=20)
         self._card.pack(fill="both", expand=True, padx=16, pady=16)
         self._card.columnconfigure(1, weight=1)
 
-        tk.Label(
+        ttk.Label(
             self._card,
             text=heading,
-            bg=SURFACE,
-            fg=NAVY,
-            font=("Segoe UI", 14, "bold"),
+            style="DialogTitle.TLabel",
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 14))
 
         self._row = 1
-        self._error = tk.Label(
+        self._error = ttk.Label(
             self._card,
             text="",
-            bg=SURFACE,
-            fg=DANGER,
-            font=("Segoe UI", 9),
+            style="Error.Card.TLabel",
             wraplength=360,
             justify="left",
         )
@@ -205,12 +96,10 @@ class BaseDialog(tk.Toplevel):
         )
 
     def add_field(self, label: str, widget: tk.Widget) -> None:
-        tk.Label(
+        ttk.Label(
             self._card,
             text=label,
-            bg=SURFACE,
-            fg=TEXT,
-            font=("Segoe UI", 9),
+            style="CardMuted.TLabel",
         ).grid(row=self._row, column=0, sticky="w", pady=5, padx=(0, 16))
         widget.grid(row=self._row, column=1, sticky="ew", pady=5)
         self._row += 1
@@ -253,7 +142,7 @@ class ShipFormDialog(BaseDialog):
         self._on_saved = on_saved
 
         self._ship_id = tk.StringVar(value=ship.ship_id if ship else "")
-        self._name = tk.StringVar(value=ship.name if ship else "")
+        self._name_var = tk.StringVar(value=ship.name if ship else "")
         self._captain = tk.StringVar(value=ship.captain if ship else "")
         self._capacity = tk.StringVar(
             value=str(ship.max_container_capacity) if ship else ""
@@ -264,7 +153,10 @@ class ShipFormDialog(BaseDialog):
             id_entry.configure(state="disabled")
 
         self.add_field("Ship ID / IMO", id_entry)
-        self.add_field("Ship name", ttk.Entry(self._card, textvariable=self._name, width=30))
+        self.add_field(
+            "Ship name",
+            ttk.Entry(self._card, textvariable=self._name_var, width=30),
+        )
         self.add_field(
             "Captain or carrier",
             ttk.Entry(self._card, textvariable=self._captain, width=30),
@@ -287,14 +179,14 @@ class ShipFormDialog(BaseDialog):
             if self._ship is None:
                 self._ships.add_ship(
                     self._ship_id.get().strip(),
-                    self._name.get().strip(),
+                    self._name_var.get().strip(),
                     self._captain.get().strip(),
                     capacity,
                 )
             else:
                 self._ships.update_ship(
                     self._ship.ship_id,
-                    name=self._name.get().strip(),
+                    name=self._name_var.get().strip(),
                     captain=self._captain.get().strip(),
                     max_container_capacity=capacity,
                 )
@@ -473,12 +365,10 @@ class StatusDialog(BaseDialog):
             value=next(iter(self._options), "")
         )
 
-        tk.Label(
+        ttk.Label(
             self._card,
             text=f"Current status: {STATUS_LABELS[container.status]}",
-            bg=SURFACE,
-            fg=TEXT,
-            font=("Segoe UI", 9),
+            style="CardMuted.TLabel",
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 10))
 
         self._row = 2
@@ -522,6 +412,7 @@ class ShipsContainersView(ttk.Frame):
         role: str = "admin",
     ) -> None:
         super().__init__(parent, style="App.TFrame")
+        self.theme: ThemeManager = get_theme_manager()
         self.ship_service = ship_service
         self.container_service = container_service
         self.permissions = RolePermissions.from_role(role)
@@ -553,25 +444,17 @@ class ShipsContainersView(ttk.Frame):
         self._build_assignments_tab()
 
     def _build_read_only_banner(self) -> None:
-        banner = tk.Frame(
-            self,
-            bg=NOTICE_BG,
-            highlightbackground=NOTICE_BORDER,
-            highlightthickness=1,
-        )
+        banner = ttk.Frame(self, style="Notice.TFrame")
         banner.pack(fill="x", pady=(0, 10))
-        tk.Label(
+        ttk.Label(
             banner,
             text=(
                 "Read-only mode. Your role can view, search, filter, and refresh, "
                 "but only an admin can change data."
             ),
-            bg=NOTICE_BG,
-            fg=NOTICE_TEXT,
-            font=("Segoe UI", 9, "bold"),
+            style="Notice.TLabel",
             anchor="w",
-            padx=12,
-            pady=8,
+            padding=(12, 8),
         ).pack(fill="x")
 
     def _build_stats(self) -> None:
@@ -590,13 +473,10 @@ class ShipsContainersView(ttk.Frame):
         for index, (key, label) in enumerate(specs):
             value = tk.StringVar(value="0")
             self._stat_values[key] = value
-            card = tk.Frame(
+            card = ttk.Frame(
                 row,
-                bg=SURFACE,
-                highlightbackground=BORDER,
-                highlightthickness=1,
-                padx=16,
-                pady=10,
+                style="BorderedCard.TFrame",
+                padding=(16, 10),
             )
             card.grid(
                 row=0,
@@ -604,38 +484,26 @@ class ShipsContainersView(ttk.Frame):
                 sticky="nsew",
                 padx=(0 if index == 0 else 10, 0),
             )
-            tk.Label(
+            ttk.Label(
                 card,
                 textvariable=value,
-                bg=SURFACE,
-                fg=NAVY,
-                font=("Segoe UI", 18, "bold"),
+                style="StatValue.TLabel",
             ).pack(anchor="w")
-            tk.Label(
+            ttk.Label(
                 card,
                 text=label,
-                bg=SURFACE,
-                fg=MUTED,
-                font=("Segoe UI", 9),
+                style="StatLabel.TLabel",
             ).pack(anchor="w")
 
     def _build_status_bar(self) -> None:
-        bar = tk.Frame(
-            self,
-            bg="#e2e8f0",
-            highlightbackground=BORDER,
-            highlightthickness=1,
-        )
+        bar = ttk.Frame(self, style="StatusBar.TFrame")
         bar.pack(side="bottom", fill="x", pady=(10, 0))
-        self._status_label = tk.Label(
+        self._status_label = ttk.Label(
             bar,
             textvariable=self._status,
-            bg="#e2e8f0",
-            fg=MUTED,
-            font=("Segoe UI", 9),
+            style="StatusBar.TLabel",
             anchor="w",
-            padx=12,
-            pady=6,
+            padding=(12, 6),
         )
         self._status_label.pack(fill="x")
 
@@ -685,9 +553,7 @@ class ShipsContainersView(ttk.Frame):
             command=self._refresh_ships,
         ).pack(side="right", padx=(0, 8))
 
-        table = tk.Frame(
-            tab, bg=SURFACE, highlightbackground=BORDER, highlightthickness=1
-        )
+        table = ttk.Frame(tab, style="BorderedCard.TFrame")
         table.pack(fill="both", expand=True)
         columns = ("ship_id", "name", "captain", "capacity", "onboard", "status")
         self._ship_tree = ttk.Treeview(
@@ -722,30 +588,27 @@ class ShipsContainersView(ttk.Frame):
         self._ship_tree.configure(yscrollcommand=scrollbar.set)
         self._ship_tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        self._ship_tree.tag_configure("odd", background=ROW_ALT)
+        self.theme.register_treeview(self._ship_tree)
         self._ship_tree.bind("<Double-1>", lambda _event: self._edit_ship())
 
     def _build_containers_tab(self) -> None:
         tab = ttk.Frame(self._notebook, style="App.TFrame", padding=(0, 12, 0, 0))
         self._notebook.add(tab, text="Containers")
 
-        filters = tk.Frame(
+        filters = ttk.Frame(
             tab,
-            bg=SURFACE,
-            highlightbackground=BORDER,
-            highlightthickness=1,
-            padx=12,
-            pady=10,
+            style="BorderedCard.TFrame",
+            padding=(12, 10),
         )
         filters.pack(fill="x", pady=(0, 10))
-        tk.Label(
-            filters, text="Search", bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)
+        ttk.Label(
+            filters, text="Search", style="CardMuted.TLabel"
         ).grid(row=0, column=0, sticky="w", padx=(0, 6))
-        ttk.Entry(filters, textvariable=self._search, width=18).grid(
-            row=0, column=1, padx=(0, 16)
-        )
-        tk.Label(
-            filters, text="Type", bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)
+        search_entry = ttk.Entry(filters, textvariable=self._search, width=18)
+        search_entry.grid(row=0, column=1, padx=(0, 16))
+        search_entry.bind("<Return>", lambda _event: self._refresh_containers())
+        ttk.Label(
+            filters, text="Type", style="CardMuted.TLabel"
         ).grid(row=0, column=2, sticky="w", padx=(0, 6))
         ttk.Combobox(
             filters,
@@ -754,8 +617,8 @@ class ShipsContainersView(ttk.Frame):
             state="readonly",
             width=16,
         ).grid(row=0, column=3, padx=(0, 16))
-        tk.Label(
-            filters, text="Status", bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)
+        ttk.Label(
+            filters, text="Status", style="CardMuted.TLabel"
         ).grid(row=0, column=4, sticky="w", padx=(0, 6))
         ttk.Combobox(
             filters,
@@ -809,9 +672,7 @@ class ShipsContainersView(ttk.Frame):
             command=self._refresh_containers,
         ).pack(side="right")
 
-        table = tk.Frame(
-            tab, bg=SURFACE, highlightbackground=BORDER, highlightthickness=1
-        )
+        table = ttk.Frame(tab, style="BorderedCard.TFrame")
         table.pack(fill="both", expand=True)
         columns = ("container_id", "type", "weight", "limit", "status", "ship")
         self._container_tree = ttk.Treeview(
@@ -846,29 +707,24 @@ class ShipsContainersView(ttk.Frame):
         self._container_tree.configure(yscrollcommand=scrollbar.set)
         self._container_tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        self._container_tree.tag_configure("odd", background=ROW_ALT)
+        self.theme.register_treeview(self._container_tree)
         self._container_tree.bind("<Double-1>", lambda _event: self._edit_container())
 
     def _build_assignments_tab(self) -> None:
         tab = ttk.Frame(self._notebook, style="App.TFrame", padding=(0, 12, 0, 0))
         self._notebook.add(tab, text="Assignment")
 
-        form = tk.Frame(
+        form = ttk.Frame(
             tab,
-            bg=SURFACE,
-            highlightbackground=BORDER,
-            highlightthickness=1,
-            padx=12,
-            pady=10,
+            style="BorderedCard.TFrame",
+            padding=(12, 10),
         )
         form.pack(fill="x", pady=(0, 10))
 
-        tk.Label(
+        ttk.Label(
             form,
             text="Unassigned container",
-            bg=SURFACE,
-            fg=MUTED,
-            font=("Segoe UI", 9),
+            style="CardMuted.TLabel",
         ).grid(row=0, column=0, sticky="w", padx=(0, 6))
         ttk.Combobox(
             form,
@@ -879,12 +735,10 @@ class ShipsContainersView(ttk.Frame):
         ).grid(row=0, column=1, padx=(0, 18))
         self._container_combo = form.grid_slaves(row=0, column=1)[0]
 
-        tk.Label(
+        ttk.Label(
             form,
             text="Target ship",
-            bg=SURFACE,
-            fg=MUTED,
-            font=("Segoe UI", 9),
+            style="CardMuted.TLabel",
         ).grid(row=0, column=2, sticky="w", padx=(0, 6))
         self._ship_combo = ttk.Combobox(
             form,
@@ -902,16 +756,14 @@ class ShipsContainersView(ttk.Frame):
             state=self._button_state(self.permissions.can_assign),
         ).grid(row=0, column=4)
 
-        tk.Label(
+        ttk.Label(
             form,
             text=(
                 "Select an assignment below to unassign or transfer it."
                 if self.permissions.is_admin
                 else "Read-only mode. Assignments are visible but cannot be changed."
             ),
-            bg=SURFACE,
-            fg=MUTED,
-            font=("Segoe UI", 9),
+            style="CardMuted.TLabel",
         ).grid(row=1, column=0, columnspan=5, sticky="w", pady=(8, 0))
 
         toolbar = ttk.Frame(tab, style="Toolbar.TFrame")
@@ -935,9 +787,7 @@ class ShipsContainersView(ttk.Frame):
             command=self._refresh_assignments,
         ).pack(side="right")
 
-        table = tk.Frame(
-            tab, bg=SURFACE, highlightbackground=BORDER, highlightthickness=1
-        )
+        table = ttk.Frame(tab, style="BorderedCard.TFrame")
         table.pack(fill="both", expand=True)
         columns = ("container_id", "type", "status", "ship_id", "ship_name")
         self._assignment_tree = ttk.Treeview(
@@ -970,7 +820,7 @@ class ShipsContainersView(ttk.Frame):
         self._assignment_tree.configure(yscrollcommand=scrollbar.set)
         self._assignment_tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        self._assignment_tree.tag_configure("odd", background=ROW_ALT)
+        self.theme.register_treeview(self._assignment_tree)
 
     def refresh_all(self) -> None:
         self._refresh_stats()
@@ -1107,8 +957,9 @@ class ShipsContainersView(ttk.Frame):
         if self.permissions.is_admin:
             self._set_status("Admin mode. All actions are available.")
         else:
-            self._status.set("Read-only mode. You can view, filter, and refresh.")
-            self._status_label.config(fg=MUTED)
+            self._set_status(
+                "Read-only mode. You can view, filter, and refresh."
+            )
 
     def _require_permission(self, allowed: bool, action: str) -> bool:
         if allowed:
@@ -1121,10 +972,16 @@ class ShipsContainersView(ttk.Frame):
 
     def _set_status(self, message: str, error: bool = False) -> None:
         self._status.set(message)
-        self._status_label.config(fg=DANGER if error else SUCCESS)
+        self._status_label.configure(
+            style="ErrorStatusBar.TLabel" if error else "StatusBar.TLabel"
+        )
 
     def _show_error(self, error: Exception) -> None:
-        messagebox.showerror("Operation failed", str(error))
+        messagebox.showerror(
+            "Operation failed",
+            str(error),
+            parent=self.winfo_toplevel(),
+        )
         self._set_status(str(error), error=True)
 
     def _add_ship(self) -> None:
