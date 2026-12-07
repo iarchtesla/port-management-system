@@ -8,7 +8,7 @@ from tkinter import messagebox, ttk
 # Authentication / session
 # ---------------------------------------------------------------------------
 from modules.auth.models import Session, User
-from modules.auth.views import LoginDialog
+from modules.auth.views import LoginFrame
 
 # ---------------------------------------------------------------------------
 # Role #2: Ships & Containers (core domain, unchanged)
@@ -60,7 +60,6 @@ class PortManagementApp(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.withdraw()  # hide until authentication succeeds
         self.logged_out = False
         self.title("Port Management System")
         self.geometry("1280x820")
@@ -71,33 +70,47 @@ class PortManagementApp(tk.Tk):
         except tk.TclError:
             pass
 
-        if not self._authenticate():
-            self.destroy()
-            return
+        env_role = os.environ.get("PORT_ROLE")
+        if env_role:
+            self._apply_env_role(env_role)
+            self._start_application()
+        else:
+            self._show_login()
 
-        self.deiconify()
+    # ------------------------------------------------------------------ #
+    # Startup / login
+    # ------------------------------------------------------------------ #
+    def _apply_env_role(self, env_role: str) -> None:
+        role = env_role.strip().lower()
+        role = {"manager": "admin", "officer": "user"}.get(role, role)
+        if role not in ("admin", "user"):
+            role = "admin"
+        session = Session.get()
+        session.user = User(f"env-{role}", role)
+        session.access = session.user.permissions()
+
+    def _clear_window(self) -> None:
+        for widget in self.winfo_children():
+            widget.destroy()
+
+    def _show_login(self) -> None:
+        """Render the login screen in the main window and keep it running."""
+        self._clear_window()
+        login = LoginFrame(
+            self,
+            on_success=self._start_application,
+            on_exit=self.destroy,
+        )
+        login.pack(fill="both", expand=True)
+
+    def _start_application(self) -> None:
+        session = Session.get()
+        if session.user is None or session.access is None:
+            self._show_login()
+            return
+        self._clear_window()
         self._build_services()
         self._build_shell()
-
-    # ------------------------------------------------------------------ #
-    # Authentication
-    # ------------------------------------------------------------------ #
-    def _authenticate(self) -> bool:
-        session = Session.get()
-        env_role = os.environ.get("PORT_ROLE")
-
-        if env_role:
-            role = env_role.strip().lower()
-            role = {"manager": "admin", "officer": "user"}.get(role, role)
-            if role not in ("admin", "user"):
-                role = "admin"
-            session.user = User(f"env-{role}", role)
-            session.access = session.user.permissions()
-            return True
-
-        dialog = LoginDialog(self)
-        self.wait_window(dialog)
-        return dialog.logged_in and session.user is not None
 
     # ------------------------------------------------------------------ #
     # Shared services
@@ -195,8 +208,8 @@ class PortManagementApp(tk.Tk):
         self._add_reports_tab()
         self._add_delivery_tab()
 
-        # Role-aware tab visibility: read-only users still see all operational
-        # tabs, but each view disables mutating controls.
+        # Read-only users still see all operational tabs, but each view
+        # disables mutating controls.
         if self.access.is_read_only:
             self.notebook.tab(0, text="Ships & Containers (read-only)")
 
@@ -260,16 +273,12 @@ class PortManagementApp(tk.Tk):
         ):
             return
         self.session.logout()
-        self.logged_out = True
-        self.destroy()
+        self._show_login()
 
 
 def main() -> None:
-    while True:
-        app = PortManagementApp()
-        app.mainloop()
-        if not app.logged_out:
-            break
+    app = PortManagementApp()
+    app.mainloop()
 
 
 if __name__ == "__main__":
